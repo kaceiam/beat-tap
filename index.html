@@ -168,6 +168,10 @@
         <span id="themes" class="row" style="margin:0;gap:6px"></span>
       </div>
       <div class="row" style="margin-bottom:4px">
+        <span style="min-width:250px">✨ Mouse trail</span>
+        <span id="trails" class="row" style="margin:0;gap:6px"></span>
+      </div>
+      <div class="row" style="margin-bottom:4px">
         <span style="min-width:250px">🔍 Beat info corner (for testing)</span>
         <button id="infoBtn"></button>
         <span class="hint">Shows the speed, how sure the game is, and if it can hear your music.</span>
@@ -710,7 +714,7 @@ function newGame(mode, id) {
         lastPos: { x: W / 2, y: H / 2 }, over: false, flash: 0, beatCount: 0, nextBeat: 0,
         heardAt: 0, quietSince: 0, fileIdx: 0, practice: mode === 'file' && practice, startedAt: actx ? actx.currentTime - 0.5 : 0 };
   G.daily = pendingDaily || (prevG && prevG.id === id && prevG.daily) || null; pendingDaily = null;   // a daily challenge (also when you play it again)
-  G.openBefore = THEMES.filter(themeOpen).map(th => th.id);   // themes open at the start (to say which ones this song unlocks)
+  G.openBefore = openNow();   // themes and trails open at the start (to say which ones this song unlocks)
   $('songName').textContent = name + (G.practice ? '  ·  🐢 practice 0.75×' : '');
   updateHud();
   // Get the song's words.
@@ -1113,6 +1117,7 @@ function bonus() { return multOf(G.combo) * (feverOn() ? 2 : 1); }
 function comboUp() {
   if (G.combo % FEVER_EVERY) return;
   G.fever = now() + FEVER_LEN; G.fevers = (G.fevers || 0) + 1;
+  if (!G.practice) { playStats.fevers++; store.set('playStats', playStats); }   // (for unlocking the Fire trail)
   popText(W / 2, H * 0.28, '🔥 FEVER! Double points!', '#ff7a3d');
 }
 function feverOff() { if (feverOn()) popText(W / 2, H * 0.28, 'Fever over', '#ff7a3d'); G.fever = 0; }
@@ -1185,9 +1190,31 @@ const THEMES = [
   { id: 'forest', name: 'Forest', icon: '🌲', bg: '#07150c', tunnel: '#163a22', circle: '#9dff6a', flash: '157,255,106', how: 'Finish 15 holds', need: s => s.holds >= 15 },
   { id: 'rainbow', name: 'Rainbow', icon: '🌈', bg: '#0f0f18', tunnel: '#2a2a40', circle: 'rainbow', flash: '255,255,255', how: 'Finish 25 songs', need: s => s.songs >= 25 },
 ];
-let playStats = Object.assign({ songs: 0, perfects: 0, bestCombo: 0, spins: 0, trails: 0, sGrades: 0, doubles: 0, holds: 0 }, store.get('playStats', {}));
+let playStats = Object.assign({ songs: 0, perfects: 0, bestCombo: 0, spins: 0, trails: 0, sGrades: 0, doubles: 0, holds: 0, fevers: 0, bestStreak: 0 }, store.get('playStats', {}));
 let themeId = store.get('theme', 'night');
+// Mouse trails you unlock (the line behind your mouse while you play).
+const TRAILS = [
+  { id: 'white', name: 'White', icon: '⚪', how: 'Ready from the start' },
+  { id: 'fire', name: 'Fire', icon: '🔥', how: 'Get FEVER 3 times', need: s => s.fevers >= 3 },
+  { id: 'rainbow', name: 'Rainbow', icon: '🌈', how: 'Play the daily challenge 3 days in a row', need: s => s.bestStreak >= 3 },
+  { id: 'comet', name: 'Comet', icon: '☄️', how: 'Get 1000 PERFECTs', need: s => s.perfects >= 1000 },
+];
+let trailId = store.get('trail', 'white');
+const trailStyle = () => { const x = TRAILS.find(x => x.id === trailId); return x && themeOpen(x) ? x : TRAILS[0]; };
+function drawTrails() {
+  const box = $('trails'); box.innerHTML = '';
+  for (const tr of TRAILS) {
+    const b = document.createElement('button'), open = themeOpen(tr);
+    b.textContent = (open ? tr.icon : '🔒') + ' ' + tr.name;
+    b.title = open ? tr.name : 'Locked: ' + tr.how;
+    b.classList.toggle('on', tr === trailStyle());
+    b.style.opacity = open ? 1 : 0.45;
+    b.onclick = () => { if (!open) { b.textContent = '🔒 ' + tr.how; return; } trailId = tr.id; store.set('trail', trailId); drawTrails(); };
+    box.append(b);
+  }
+}
 const themeOpen = th => !th.need || th.need(playStats);
+const openNow = () => [...THEMES.filter(themeOpen).map(x => x.id), ...TRAILS.filter(themeOpen).map(x => 't:' + x.id)];
 const theme = () => { const th = THEMES.find(x => x.id === themeId); return th && themeOpen(th) ? th : THEMES[0]; };
 function drawThemes() {
   const box = $('themes'); box.innerHTML = '';
@@ -1204,12 +1231,13 @@ function drawThemes() {
 // Count what you did, and say which themes just unlocked.
 function countPlay(grade) {
   if (G.practice) return '';
-  const before = G.openBefore || THEMES.filter(themeOpen).map(th => th.id);   // (doubles, holds etc. can unlock one mid-song)
+  const before = G.openBefore || openNow();   // (doubles, holds etc. can unlock one mid-song)
   playStats.songs++; playStats.perfects += G.hits.perfect; playStats.bestCombo = Math.max(playStats.bestCombo, G.maxCombo);
   if (grade === 'S') playStats.sGrades++;
-  store.set('playStats', playStats); drawThemes();
-  const fresh = THEMES.filter(th => themeOpen(th) && !before.includes(th.id));
-  return fresh.length ? '🎨 New theme unlocked: ' + fresh.map(th => th.icon + ' ' + th.name).join(', ') + (fresh.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : '';
+  store.set('playStats', playStats); drawThemes(); drawTrails();
+  const fresh = THEMES.filter(th => themeOpen(th) && !before.includes(th.id)), freshT = TRAILS.filter(x => themeOpen(x) && !before.includes('t:' + x.id));
+  return [fresh.length ? '🎨 New theme unlocked: ' + fresh.map(th => th.icon + ' ' + th.name).join(', ') + (fresh.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : '',
+          freshT.length ? '✨ New mouse trail: ' + freshT.map(x => x.icon + ' ' + x.name).join(', ') + (freshT.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : ''].filter(Boolean).join(' ');
 }
 
 function finish() {
@@ -1369,11 +1397,20 @@ function loop() {
   if (!lastT || lastT.x !== mouse.x || lastT.y !== mouse.y) tr.push({ x: mouse.x, y: mouse.y, at: real });
   while (tr.length && real - tr[0].at > 150) tr.shift();
   g.lineCap = 'round'; g.strokeStyle = '#ffffff';
+  const TS = trailStyle();   // the mouse trail you picked in Settings
   for (let i = 1; i < tr.length; i++) {
     const k = 1 - (real - tr[i].at) / 150;
-    g.globalAlpha = k * 0.5; g.lineWidth = 2 + k * 8;
+    g.globalAlpha = k * (TS.id === 'white' ? 0.5 : 0.8); g.lineWidth = (2 + k * 8) * (TS.id === 'white' ? 1 : 1.5);
+    if (TS.id === 'fire') g.strokeStyle = `hsl(${Math.round(5 + k * 45)},100%,${Math.round(50 + k * 15)}%)`;   // yellow at the front, red at the back
+    else if (TS.id === 'rainbow') g.strokeStyle = `hsl(${Math.round(i * 30 + real / 4) % 360},95%,60%)`;
+    else if (TS.id === 'comet') g.strokeStyle = '#7fe8ff';
     g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke();
   }
+  if (TS.id === 'comet' && tr.length) {   // comet: a glowing ball at the mouse
+    const h = tr[tr.length - 1]; g.globalAlpha = 0.35; g.fillStyle = '#7fe8ff'; g.beginPath(); g.arc(h.x, h.y, 18, 0, 7); g.fill();
+    g.globalAlpha = 0.9; g.fillStyle = '#fff'; g.beginPath(); g.arc(h.x, h.y, 7, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
   // hit sparkles
   G.sparks = G.sparks.filter(s => real - s.born < 450);
   for (const s of G.sparks) {
@@ -1888,6 +1925,7 @@ function countDaily() {
   if (d.day !== today) { d.streak = d.day === dayKey(Date.now() - 864e5) ? (d.streak || 0) + 1 : 1; d.day = today; d.best = 0; }
   const newBest = G.score > (d.best || 0); if (newBest) d.best = G.score;
   store.set('daily', d); drawStarters();
+  playStats.bestStreak = Math.max(playStats.bestStreak || 0, d.streak); store.set('playStats', playStats);
   return '📅 Daily challenge ' + (newBest ? 'best today! ' : '· best today: ' + d.best.toLocaleString() + ' · ') + (d.streak > 1 ? d.streak + ' days in a row 🔥' : 'Come back tomorrow for a new one!');
 }
 function drawStarters() {
@@ -1947,7 +1985,7 @@ function drawBeatInfo() {
     timing,
   ].join('\n');
 }
-showInfoBtn(); drawThemes();
+showInfoBtn(); drawThemes(); drawTrails();
 showDiff(); showSync(); showPractice(); drawSongs(); fetchNames(); drawLevels();
 requestAnimationFrame(loop);
 </script>
