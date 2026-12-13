@@ -1170,6 +1170,7 @@ function judge(note, d) {
   popText(p.x, p.y - 70 * p.s, { perfect: 'PERFECT', good: 'GOOD', ok: 'OK' }[kind], { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind]);
   if (note.star) {   // a lucky star: +1000 and a gold shower
     G.score += Math.round(1000 * bonus()); G.starHit = (G.starHit || 0) + 1;
+    if (!G.practice) { playStats.stars = (playStats.stars || 0) + 1; store.set('playStats', playStats); }   // (for unlocking the Stardust trail)
     popText(p.x, p.y - 110 * p.s, '⭐ +1000', '#ffd23d');
     for (let i = 0; i < 30; i++) { const a = Math.random() * 6.28, v = 200 + Math.random() * 400; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col: i % 2 ? '#ffd23d' : '#fff', born: performance.now() }); }
   }
@@ -1341,13 +1342,14 @@ const TRAILS = [
   { id: 'fire', name: 'Fire', icon: '🔥', how: 'Get FEVER 3 times', need: s => s.fevers >= 3 },
   { id: 'rainbow', name: 'Rainbow', icon: '🌈', how: 'Play the daily challenge 3 days in a row', need: s => s.bestStreak >= 3 },
   { id: 'comet', name: 'Comet', icon: '☄️', how: 'Get 1000 PERFECTs', need: s => s.perfects >= 1000 },
+  { id: 'stardust', name: 'Stardust', icon: '✨', how: 'Catch 25 lucky ⭐ stars', need: s => (s.stars || 0) >= 25 },
 ];
 let trailId = store.get('trail', 'white');
 const trailStyle = () => { const x = TRAILS.find(x => x.id === trailId); return x && themeOpen(x) ? x : TRAILS[0]; };
 // Your stats so far, at the top of Settings.
 function drawMyStats() {
   const s = playStats, n = v => (v || 0).toLocaleString();
-  $('myStats').textContent = s.songs ? `📊 You've played ${n(s.songs)} song${s.songs > 1 ? 's' : ''} · ${n(s.perfects)} PERFECTs · best combo ${n(s.bestCombo)} · ${n(s.sGrades)} S grade${s.sGrades === 1 ? '' : 's'} · ${n(s.spins)} spinners · ${n(s.trails)} trails · ${n(s.holds)} holds · ${n(s.doubles)} doubles · ${n(s.fevers)} fevers`
+  $('myStats').textContent = s.songs ? `📊 You've played ${n(s.songs)} song${s.songs > 1 ? 's' : ''} · ${n(s.perfects)} PERFECTs · best combo ${n(s.bestCombo)} · ${n(s.sGrades)} S grade${s.sGrades === 1 ? '' : 's'} · ${n(s.spins)} spinners · ${n(s.trails)} trails · ${n(s.holds)} holds · ${n(s.doubles)} doubles · ${n(s.fevers)} fevers · ${n(s.stars)} stars`
     : "📊 Play a song and your stats show up here!";
 }
 function drawTrails() {
@@ -1587,7 +1589,12 @@ function loop() {
     if (TS.id === 'fire') g.strokeStyle = `hsl(${Math.round(5 + k * 45)},100%,${Math.round(50 + k * 15)}%)`;   // yellow at the front, red at the back
     else if (TS.id === 'rainbow') g.strokeStyle = `hsl(${Math.round(i * 30 + real / 4) % 360},95%,60%)`;
     else if (TS.id === 'comet') g.strokeStyle = '#7fe8ff';
+    else if (TS.id === 'stardust') g.strokeStyle = i % 2 ? '#ffd23d' : '#fff6c9';
     g.beginPath(); g.moveTo(tr[i - 1].x, tr[i - 1].y); g.lineTo(tr[i].x, tr[i].y); g.stroke();
+  }
+  if (TS.id === 'stardust') {   // stardust: little gold stars twinkle along the trail
+    g.fillStyle = '#ffd23d';
+    for (let i = 1; i < tr.length; i += 2) { const k = 1 - (real - tr[i].at) / 150; g.globalAlpha = k; drawStar(g, tr[i].x + Math.sin(i * 7.3) * 10, tr[i].y + Math.cos(i * 5.1) * 10, 3 + k * 6); }
   }
   if (TS.id === 'comet' && tr.length) {   // comet: a glowing ball at the mouse
     const h = tr[tr.length - 1]; g.globalAlpha = 0.35; g.fillStyle = '#7fe8ff'; g.beginPath(); g.arc(h.x, h.y, 18, 0, 7); g.fill();
