@@ -103,6 +103,7 @@
       <button data-diff="insane">🔥 Insane</button>
       <button id="practiceBtn" title="Music files, levels and starter levels play at 0.75 speed. Scores don't count."></button>
       <button id="mirrorBtn" title="Starter levels and made levels flip left and right, so a song you know feels new."></button>
+      <button id="livesBtn" title="Challenge: you only get 3 misses. Miss 3 times and the song ends."></button>
     </div>
 
     <div class="panel">
@@ -732,6 +733,16 @@ const MX = () => (G && G.mirror ? -1 : 1);
 function showMirror() { $('mirrorBtn').textContent = mirror ? '🪞 Mirror: ON' : '🪞 Mirror: OFF'; $('mirrorBtn').classList.toggle('on', mirror); }
 $('mirrorBtn').onclick = () => { mirror = !mirror; store.set('mirror', mirror); showMirror(); };
 showMirror();
+// 3 lives: every miss (or slipped trail / slow spinner) costs a heart. No hearts left = the song ends.
+let livesOn = store.get('lives', false);
+function showLives() { $('livesBtn').textContent = livesOn ? '❤️ 3 lives: ON' : '❤️ 3 lives: OFF'; $('livesBtn').classList.toggle('on', livesOn); }
+$('livesBtn').onclick = () => { livesOn = !livesOn; store.set('lives', livesOn); showLives(); };
+showLives();
+function loseLife() {
+  if (!G || !G.lives || G.over) return;
+  G.lives--; updateHud();
+  if (!G.lives) { G.outOfLives = true; G.byHand = true; popText(W / 2, H * 0.36, '💔 Out of lives!', '#ff4d4d'); finish(); }
+}
 function newGame(mode, id) {
   $('results').classList.remove('show');
   const name = mode === 'file' ? G_fileName : id ? (info[id]?.t || 'Spotify song') : 'Spotify';
@@ -741,6 +752,7 @@ function newGame(mode, id) {
         heardAt: 0, quietSince: 0, fileIdx: 0, practice: mode === 'file' && practice, startedAt: actx ? actx.currentTime - 0.5 : 0 };
   G.daily = pendingDaily || (prevG && prevG.id === id && prevG.daily) || null; pendingDaily = null;   // a daily challenge (also when you play it again)
   G.mirror = mirror && mode === 'file';   // (Spotify circles are already placed fresh every time)
+  G.lives = livesOn ? 3 : 0;
   G.openBefore = openNow();   // themes and trails open at the start (to say which ones this song unlocks)
   $('songName').textContent = name + (G.practice ? '  ·  🐢 practice 0.75×' : '') + (G.mirror ? '  ·  🪞 mirror' : '');
   updateHud();
@@ -1004,6 +1016,7 @@ function endSpecial(n, ok, yes, no, at) {
     if (multOf(G.combo) > mb) popText(W / 2, H * 0.2, '×' + multOf(G.combo) + ' SCORE!', '#ffd23d');   // (a trail or spinner can reach the next ×)
     if (!G.practice) { if (n.spin) playStats.spins++; else if (n.hold) playStats.holds++; else playStats.trails++; store.set('playStats', playStats); }   // (for unlocking themes)
   } else { G.combo = 0; feverOff(); }
+  if (!ok) loseLife();
   popText(p.x, p.y - 70, ok ? yes : no, ok ? '#7dff9a' : '#ff4d4d'); updateHud();
 }
 function drawSpecial(n, t, far) {
@@ -1161,6 +1174,7 @@ function miss(note) {
   }
   G.hits.miss++; G.combo = 0; feverOff();
   (G.line || (G.line = [])).push([note.t, 'miss']);
+  loseLife();
   popText(p.x, p.y - 70 * p.s, 'MISS', '#ff4d4d'); updateHud();
 }
 // Score multiplier: x2 at a 10 streak, x4 at 25, x8 at 50.
@@ -1186,7 +1200,7 @@ function updateHud() {
   $('score').textContent = G.score.toLocaleString();
   $('combo').textContent = G.combo > 1 ? G.combo + ' combo' : '';
   const m = multOf(G.combo), next = STREAK.find(s => s > G.combo), prev = [0, ...STREAK].filter(s => s <= G.combo).pop();
-  $('mult').textContent = (m > 1 ? '×' + m : '') + (feverOn() ? ' 🔥×2' : '');
+  $('mult').textContent = (G.lives ? '❤️'.repeat(G.lives) + '  ' : G.outOfLives ? '💔  ' : '') + (m > 1 ? '×' + m : '') + (feverOn() ? ' 🔥×2' : '');
   $('meter').firstChild.style.width = (next ? (G.combo - prev) / (next - prev) * 100 : 100) + '%';
   const h = G.hits, total = h.perfect + h.good + h.ok + h.miss;
   $('acc').textContent = total ? accuracy().toFixed(1) + '%' : '';
@@ -1333,7 +1347,7 @@ function finish() {
   const unlocked = [countDaily(), countPlay(grade)].filter(Boolean).join(' ');
   let newBest = false;
   if (G.id && !G.practice) { const k = G.id + diff; if (G.score > (best[k] || 0)) { best[k] = G.score; store.set('best', best); newBest = true; } }
-  $('resTitle').textContent = G.practice ? 'Practice done! 🐢 (scores don’t count)' : newBest ? 'New best score! 🎉' : G.id && best[G.id + diff] ? 'Song done! Your best: ' + best[G.id + diff].toLocaleString() : 'Song done!';
+  $('resTitle').textContent = G.outOfLives ? '💔 Out of lives! Try again?' : G.practice ? 'Practice done! 🐢 (scores don’t count)' : newBest ? 'New best score! 🎉' : G.id && best[G.id + diff] ? 'Song done! Your best: ' + best[G.id + diff].toLocaleString() : 'Song done!';
   $('resNext').textContent = [unlocked, G.mode === 'listen' && stream ? 'Play the next song in Spotify and the circles start by themselves.' : ''].filter(Boolean).join(' ');
   $('resGrade').textContent = grade;
   $('resStats').innerHTML = `Score: <b>${G.score.toLocaleString()}</b><br>Accuracy: <b>${a.toFixed(1)}%</b> · Best combo: <b>${G.maxCombo}x</b><br>` +
