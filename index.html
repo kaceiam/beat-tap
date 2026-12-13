@@ -151,6 +151,7 @@
 
     <div class="panel">
       <h3>⚙️ Settings</h3>
+      <div class="hint" id="myStats" style="margin-bottom:10px"></div>
       <div class="row">
         <span style="min-width:250px">🔊 Music volume <span class="hint">(music files and levels)</span></span>
         <input type="range" id="vol" min="0" max="100" step="5" style="flex:1;max-width:320px">
@@ -1234,6 +1235,12 @@ const TRAILS = [
 ];
 let trailId = store.get('trail', 'white');
 const trailStyle = () => { const x = TRAILS.find(x => x.id === trailId); return x && themeOpen(x) ? x : TRAILS[0]; };
+// Your stats so far, at the top of Settings.
+function drawMyStats() {
+  const s = playStats, n = v => (v || 0).toLocaleString();
+  $('myStats').textContent = s.songs ? `📊 You've played ${n(s.songs)} song${s.songs > 1 ? 's' : ''} · ${n(s.perfects)} PERFECTs · best combo ${n(s.bestCombo)} · ${n(s.sGrades)} S grade${s.sGrades === 1 ? '' : 's'} · ${n(s.spins)} spinners · ${n(s.trails)} trails · ${n(s.holds)} holds · ${n(s.doubles)} doubles · ${n(s.fevers)} fevers`
+    : "📊 Play a song and your stats show up here!";
+}
 function drawTrails() {
   const box = $('trails'); box.innerHTML = '';
   for (const tr of TRAILS) {
@@ -1267,7 +1274,7 @@ function countPlay(grade) {
   const before = G.openBefore || openNow();   // (doubles, holds etc. can unlock one mid-song)
   playStats.songs++; playStats.perfects += G.hits.perfect; playStats.bestCombo = Math.max(playStats.bestCombo, G.maxCombo);
   if (grade === 'S') playStats.sGrades++;
-  store.set('playStats', playStats); drawThemes(); drawTrails();
+  store.set('playStats', playStats); drawThemes(); drawTrails(); drawMyStats();
   const fresh = THEMES.filter(th => themeOpen(th) && !before.includes(th.id)), freshT = TRAILS.filter(x => themeOpen(x) && !before.includes('t:' + x.id));
   return [fresh.length ? '🎨 New theme unlocked: ' + fresh.map(th => th.icon + ' ' + th.name).join(', ') + (fresh.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : '',
           freshT.length ? '✨ New mouse trail: ' + freshT.map(x => x.icon + ' ' + x.name).join(', ') + (freshT.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : ''].filter(Boolean).join(' ');
@@ -2051,7 +2058,7 @@ function drawBeatInfo() {
     timing,
   ].join('\n');
 }
-showInfoBtn(); drawThemes(); drawTrails(); drawSizes();
+showInfoBtn(); drawThemes(); drawTrails(); drawSizes(); drawMyStats();
 showDiff(); showSync(); showPractice(); drawSongs(); fetchNames(); drawLevels();
 requestAnimationFrame(loop);
 </script>
