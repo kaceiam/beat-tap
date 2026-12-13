@@ -1242,9 +1242,14 @@ const THEMES = [
   { id: 'disco', name: 'Disco', icon: '🪩', bg: '#1a0a1f', tunnel: '#4a1650', circle: '#ff7ad9', flash: '255,122,217', how: 'Hit 15 doubles', need: s => s.doubles >= 15 },
   { id: 'forest', name: 'Forest', icon: '🌲', bg: '#07150c', tunnel: '#163a22', circle: '#9dff6a', flash: '157,255,106', how: 'Finish 15 holds', need: s => s.holds >= 15 },
   { id: 'rainbow', name: 'Rainbow', icon: '🌈', bg: '#0f0f18', tunnel: '#2a2a40', circle: 'rainbow', flash: '255,255,255', how: 'Finish 25 songs', need: s => s.songs >= 25 },
+  { id: 'aurora', name: 'Aurora', icon: '🌠', bg: '#04121a', tunnel: '#0e3a3a', circle: '#5effc8', flash: '94,255,200', how: 'Get S on 5 different starter songs', need: () => sStarters() >= 5 },
 ];
 let playStats = Object.assign({ songs: 0, perfects: 0, bestCombo: 0, spins: 0, trails: 0, sGrades: 0, doubles: 0, holds: 0, fevers: 0, bestStreak: 0 }, store.get('playStats', {}));
 let themeId = store.get('theme', 'night');
+// Best grade for each song and level (S is best, then A, B, C, D).
+let grades = store.get('grades', {});
+const GRADE_ORDER = 'DCBAS';
+const sStarters = () => new Set(Object.keys(grades).filter(k => k.startsWith('st:') && grades[k] === 'S').map(k => k.replace(/(easy|normal|hard|insane)$/, ''))).size;
 // Mouse trails you unlock (the line behind your mouse while you play).
 const TRAILS = [
   { id: 'white', name: 'White', icon: '⚪', how: 'Ready from the start' },
@@ -1293,7 +1298,8 @@ function countPlay(grade) {
   const before = G.openBefore || openNow();   // (doubles, holds etc. can unlock one mid-song)
   playStats.songs++; playStats.perfects += G.hits.perfect; playStats.bestCombo = Math.max(playStats.bestCombo, G.maxCombo);
   if (grade === 'S') playStats.sGrades++;
-  store.set('playStats', playStats); drawThemes(); drawTrails(); drawMyStats();
+  if (G.id) { const k = G.id + diff; if (GRADE_ORDER.indexOf(grade) > GRADE_ORDER.indexOf(grades[k] || 'D') || !grades[k]) { grades[k] = grade; store.set('grades', grades); } }
+  store.set('playStats', playStats); drawThemes(); drawTrails(); drawMyStats(); drawStarters();
   const fresh = THEMES.filter(th => themeOpen(th) && !before.includes(th.id)), freshT = TRAILS.filter(x => themeOpen(x) && !before.includes('t:' + x.id));
   return [fresh.length ? '🎨 New theme unlocked: ' + fresh.map(th => th.icon + ' ' + th.name).join(', ') + (fresh.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : '',
           freshT.length ? '✨ New mouse trail: ' + freshT.map(x => x.icon + ' ' + x.name).join(', ') + (freshT.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : ''].filter(Boolean).join(' ');
@@ -2032,7 +2038,8 @@ function drawStarters() {
     const el = document.createElement('div'); el.className = 'song';
     const sc = best['st:' + st.key + diff];
     el.innerHTML = `<div class="noimg" style="display:flex;align-items:center;justify-content:center;font-size:26px">${st.emoji}</div>` +
-      `<div style="min-width:0"><div class="t">${st.name}</div><div class="b">${st.bpm} BPM · ${sc ? 'Best: ' + sc.toLocaleString() : 'Not played yet'}</div></div>`;
+      `<div style="min-width:0"><div class="t">${st.name}</div><div class="b">${st.bpm} BPM · ${sc ? 'Best: ' + sc.toLocaleString() : 'Not played yet'}</div></div>` +
+      (grades['st:' + st.key + diff] ? `<div style="margin-left:auto;font:800 22px system-ui;color:${{ S: '#ffd23d', A: '#7dff9a', B: '#3dd6ff', C: '#b9b3dd', D: '#ff4d4d' }[grades['st:' + st.key + diff]]}">${grades['st:' + st.key + diff]}</div>` : '');
     el.onclick = () => playStarter(st);
     box.append(el);
   }
