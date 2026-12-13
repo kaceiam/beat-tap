@@ -101,7 +101,7 @@
       <button data-diff="normal">Medium</button>
       <button data-diff="hard">Hard</button>
       <button data-diff="insane">🔥 Insane</button>
-      <button id="practiceBtn" title="Music files, levels and starter levels play at 0.75 speed. Scores don't count."></button>
+      <button id="practiceBtn" title="Music files, levels and starter levels: normal speed, slow 0.75× practice (scores don't count) or fast 1.25× (bonus points)."></button>
       <button id="mirrorBtn" title="Starter levels and made levels flip left and right, so a song you know feels new."></button>
       <button id="livesBtn" title="Challenge: you only get 3 misses. Miss 3 times and the song ends."></button>
     </div>
@@ -722,11 +722,18 @@ function drawSizes() {
 }
 
 let G = null;
-// Practice mode: music files and levels play slower (0.75x). Best scores aren't saved.
-let practice = store.get('practice', false);
-const RATE = () => (G && G.practice ? 0.75 : 1);
-function showPractice() { $('practiceBtn').textContent = practice ? '🐢 Practice 0.75×: ON' : '🐢 Practice: OFF'; $('practiceBtn').classList.toggle('on', practice); }
-$('practiceBtn').onclick = () => { practice = !practice; store.set('practice', practice); showPractice(); };
+// Speed for music files and levels: normal, 🐢 practice (0.75x, best scores aren't saved)
+// or 🐇 fast (1.25x: harder, and every hit is worth 1.25x the points).
+let practice = store.get('practice', false), fast = !practice && store.get('fast', false);
+const RATE = () => (G && G.practice ? 0.75 : G && G.fast ? 1.25 : 1);
+function showPractice() {
+  $('practiceBtn').textContent = practice ? '🐢 Speed: slow 0.75× (practice)' : fast ? '🐇 Speed: fast 1.25×' : '⏩ Speed: normal';
+  $('practiceBtn').classList.toggle('on', practice || fast);
+}
+$('practiceBtn').onclick = () => {   // normal → slow → fast → normal
+  if (!practice && !fast) practice = true; else if (practice) { practice = false; fast = true; } else fast = false;
+  store.set('practice', practice); store.set('fast', fast); showPractice();
+};
 // Mirror: levels flip left and right (circles, trails, doubles).
 let mirror = store.get('mirror', false);
 const MX = () => (G && G.mirror ? -1 : 1);
@@ -749,12 +756,12 @@ function newGame(mode, id) {
   const prevG = G;
   G = { mode, id, name, notes: [], pops: [], bursts: [], trail: [], sparks: [], score: 0, combo: 0, maxCombo: 0, hits: { perfect: 0, good: 0, ok: 0, miss: 0 },
         lastPos: { x: W / 2, y: H / 2 }, over: false, flash: 0, beatCount: 0, nextBeat: 0,
-        heardAt: 0, quietSince: 0, fileIdx: 0, practice: mode === 'file' && practice, startedAt: actx ? actx.currentTime - 0.5 : 0 };
+        heardAt: 0, quietSince: 0, fileIdx: 0, practice: mode === 'file' && practice, fast: mode === 'file' && fast, startedAt: actx ? actx.currentTime - 0.5 : 0 };
   G.daily = pendingDaily || (prevG && prevG.id === id && prevG.daily) || null; pendingDaily = null;   // a daily challenge (also when you play it again)
   G.mirror = mirror && mode === 'file';   // (Spotify circles are already placed fresh every time)
   G.lives = livesOn ? 3 : 0;
   G.openBefore = openNow();   // themes and trails open at the start (to say which ones this song unlocks)
-  $('songName').textContent = name + (G.practice ? '  ·  🐢 practice 0.75×' : '') + (G.mirror ? '  ·  🪞 mirror' : '');
+  $('songName').textContent = name + (G.practice ? '  ·  🐢 practice 0.75×' : '') + (G.fast ? '  ·  🐇 fast 1.25×' : '') + (G.mirror ? '  ·  🪞 mirror' : '');
   updateHud();
   // Get the song's words.
   G.lyr = null; G.lyrChoices = null; $('lyrBtn').style.display = 'none'; $('lyrics').innerHTML = ''; $('lyrics').dataset.i = '-';
@@ -994,7 +1001,7 @@ function spinTick(n, t) {
     if (n.lastA !== null) {
       let d = a - n.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
       const before = Math.floor(n.turns); n.turns += Math.abs(d) / (2 * Math.PI);
-      if (Math.floor(n.turns) > before) { const pts = 100 * bonus(); G.score += pts; popText(n.x, n.y - 30, '+' + pts, '#ffd23d'); updateHud(); }
+      if (Math.floor(n.turns) > before) { const pts = Math.round(100 * bonus()); G.score += pts; popText(n.x, n.y - 30, '+' + pts, '#ffd23d'); updateHud(); }
     }
     n.lastA = a;
   }
@@ -1012,7 +1019,7 @@ function endSpecial(n, ok, yes, no, at) {
   c[kindOf] = c[kindOf] || [0, 0]; if (ok) c[kindOf][0]++;
   if (ok) {
     const mb = multOf(G.combo);
-    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp(); G.score += 300 * bonus(); G.flash = 1;
+    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp(); G.score += Math.round(300 * bonus()); G.flash = 1;
     if (multOf(G.combo) > mb) popText(W / 2, H * 0.2, '×' + multOf(G.combo) + ' SCORE!', '#ffd23d');   // (a trail or spinner can reach the next ×)
     if (!G.practice) { if (n.spin) playStats.spins++; else if (n.hold) playStats.holds++; else playStats.trails++; store.set('playStats', playStats); }   // (for unlocking themes)
   } else { G.combo = 0; feverOff(); }
@@ -1152,7 +1159,7 @@ function judge(note, d) {
   G.hits[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp();
   (G.line || (G.line = [])).push([note.t, kind]);   // for the strip on the results screen
   const m = multOf(G.combo);
-  G.score += { perfect: 300, good: 100, ok: 50 }[kind] * bonus();
+  G.score += Math.round({ perfect: 300, good: 100, ok: 50 }[kind] * bonus());
   if (m > before) popText(W / 2, H * 0.2, '×' + m + ' SCORE!', '#ffd23d');
   popText(p.x, p.y - 70 * p.s, { perfect: 'PERFECT', good: 'GOOD', ok: 'OK' }[kind], { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind]);
   G.flash = 1; updateHud();
@@ -1183,7 +1190,7 @@ function multOf(c) { return c >= 50 ? 8 : c >= 25 ? 4 : c >= 10 ? 2 : 1; }
 // FEVER: every 30 in a row = 10 seconds of double points and a glowing tunnel. A miss ends it.
 const FEVER_EVERY = 30, FEVER_LEN = 10;
 function feverOn() { return !!(G && G.fever && now() < G.fever); }
-function bonus() { return multOf(G.combo) * (feverOn() ? 2 : 1); }
+function bonus() { return multOf(G.combo) * (feverOn() ? 2 : 1) * (G.fast ? 1.25 : 1); }   // (fast speed: 1.25x points)
 function comboUp() {
   if (G.combo % 50 === 0) {   // every 50 in a row: a big message and a burst of colourful sparkles
     popText(W / 2, H * 0.36, G.combo + ' COMBO! 🎉', '#fff');
