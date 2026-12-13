@@ -296,6 +296,7 @@
     <h2 id="resTitle">Song done!</h2>
     <div class="grade" id="resGrade">S</div>
     <div class="stats" id="resStats"></div>
+    <canvas id="resLine" width="420" height="34" style="display:block;margin:8px auto 0;max-width:100%;border-radius:6px;background:#1a1630" title="Your song from start to end: gold = PERFECT, green = GOOD, blue = OK, red = MISS"></canvas>
     <p class="hint" id="resNext"></p>
     <div class="row" style="justify-content:center">
       <button class="go" id="againBtn">Play again</button>
@@ -1136,6 +1137,7 @@ function judge(note, d) {
   note.done = true; note.hitAt = performance.now();
   const before = multOf(G.combo);
   G.hits[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp();
+  (G.line || (G.line = [])).push([note.t, kind]);   // for the strip on the results screen
   const m = multOf(G.combo);
   G.score += { perfect: 300, good: 100, ok: 50 }[kind] * bonus();
   if (m > before) popText(W / 2, H * 0.2, '×' + m + ' SCORE!', '#ffd23d');
@@ -1158,6 +1160,7 @@ function miss(note) {
     popText(W / 2, H * 0.2, 'COMBO BROKEN (' + G.combo + ')', '#ff4d4d');
   }
   G.hits.miss++; G.combo = 0; feverOff();
+  (G.line || (G.line = [])).push([note.t, 'miss']);
   popText(p.x, p.y - 70 * p.s, 'MISS', '#ff4d4d'); updateHud();
 }
 // Score multiplier: x2 at a 10 streak, x4 at 25, x8 at 50.
@@ -1309,6 +1312,20 @@ function countPlay(grade) {
           freshT.length ? '✨ New mouse trail: ' + freshT.map(x => x.icon + ' ' + x.name).join(', ') + (freshT.length > 1 ? '! Pick one in Settings.' : '! Pick it in Settings.') : ''].filter(Boolean).join(' ');
 }
 
+// The strip under the results: one little line for every circle, from the start of the song to the end.
+// Misses are tall red lines, so you can see which part of the song was hard.
+function drawResLine() {
+  const c = $('resLine'), x = c.getContext('2d'), L = G.line || [];
+  x.clearRect(0, 0, c.width, c.height);
+  c.style.display = L.length ? 'block' : 'none';
+  if (!L.length) return;
+  const t0 = Math.min(...L.map(v => v[0])), t1 = Math.max(...L.map(v => v[0])), span = Math.max(1, t1 - t0);
+  const col = { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff', miss: '#ff4d4d' };
+  for (const [t, k] of L) {
+    const px = 6 + (t - t0) / span * (c.width - 12), h = k === 'miss' ? c.height - 6 : k === 'perfect' ? 12 : 18;
+    x.fillStyle = col[k]; x.fillRect(Math.round(px) - 1, c.height - 3 - h, 2, h);
+  }
+}
 function finish() {
   if (G.over) return; G.over = true; stopMusic();
   const a = accuracy();
@@ -1329,6 +1346,7 @@ function finish() {
   if (G.dAll) parts.push(`◎◎ Doubles ${G.dHit || 0}/${G.dAll}`);
   if (G.fevers) parts.push(`<span style="color:#ff7a3d">🔥 Fever ×${G.fevers}</span>`);
   if (parts.length) $('resStats').innerHTML += '<br>' + parts.join(' · ');
+  drawResLine();
   $('results').classList.add('show');
 }
 $('againBtn').onclick = () => { if (G.mode === 'file') newGame('file', G.id); else startListening(G.id); };
