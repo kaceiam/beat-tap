@@ -1168,6 +1168,10 @@ const FEVER_EVERY = 30, FEVER_LEN = 10;
 function feverOn() { return !!(G && G.fever && now() < G.fever); }
 function bonus() { return multOf(G.combo) * (feverOn() ? 2 : 1); }
 function comboUp() {
+  if (G.combo % 50 === 0) {   // every 50 in a row: a big message and a burst of colourful sparkles
+    popText(W / 2, H * 0.36, G.combo + ' COMBO! 🎉', '#fff');
+    for (let i = 0; i < 60; i++) { const a = Math.random() * 6.28, v = 200 + Math.random() * 500; G.sparks.push({ x: W / 2, y: H * 0.45, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col: `hsl(${Math.round(Math.random() * 360)},95%,62%)`, born: performance.now() }); }
+  }
   if (G.combo % FEVER_EVERY) return;
   G.fever = now() + FEVER_LEN; G.fevers = (G.fevers || 0) + 1;
   if (!G.practice) { playStats.fevers++; store.set('playStats', playStats); }   // (for unlocking the Fire trail)
