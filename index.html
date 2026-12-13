@@ -213,6 +213,7 @@
       <button data-tool="spin">⟳ Spinner</button>
       <button data-tool="double">◎◎ Double</button>
       <button data-tool="bomb">💣 Bomb</button>
+      <button data-tool="star">⭐ Star</button>
       <button id="mkSnap"></button>
       <button id="mkUndo">↶ Undo</button>
       <button id="mkRestart">⟲ Start over</button>
@@ -804,7 +805,7 @@ function newGame(mode, id) {
     }
     // Trails and spinners: planned for music files and starter levels; a level someone made keeps its own.
     G.specials = !G.level || String(id).startsWith('st:') ? planSpecials(G.fileNotes)
-      : G.level.notes.map(n => n.slide ? { slide: n.slide, path: n.path } : n.spin ? { spin: n.spin } : n.hold ? { hold: n.hold } : n.pair ? { pair: n.pair } : n.bomb ? { bomb: true } : null);
+      : G.level.notes.map(n => n.slide ? { slide: n.slide, path: n.path } : n.spin ? { spin: n.spin } : n.hold ? { hold: n.hold } : n.pair ? { pair: n.pair } : n.bomb ? { bomb: true } : n.star ? { star: true } : null);
     // If the first circle comes very early, wait a moment before the song starts so it has time to fly in.
     const lead = Math.max(0.1, LEVELS[diff].approach + 0.3 - (G.fileNotes[0] ?? 9));
     fileSrc = actx.createBufferSource(); fileSrc.buffer = audioBuf; fileSrc.connect(musicOut());
@@ -961,6 +962,7 @@ function setupSpecial(n, sp) {
   if (!n || !sp) return n;
   if (sp.pair) return addPartner(n, Array.isArray(sp.pair) ? sp.pair : null);
   if (sp.bomb) { n.bomb = true; G.bombAll = (G.bombAll || 0) + 1; return n; }   // a bomb someone put in their level
+  if (sp.star) { n.star = true; G.starAll = (G.starAll || 0) + 1; return n; }   // a lucky star someone put in their level
   // HOLD (purple): a trail that stays in one spot. Keep your mouse in it until the ring shrinks away.
   if (sp.hold) { Object.assign(n, { slide: sp.hold, hold: true, pts: [{ x: n.x, y: n.y }, { x: n.x, y: n.y }], on: 0, total: 0 }); return n; }
   const b = midBox();
@@ -1259,10 +1261,10 @@ function maybeStar(n) {
   if (G.sinceStar < 25 || Math.random() > 0.12) return;
   n.star = true; G.sinceStar = 0; G.starAll = (G.starAll || 0) + 1;
 }
-function drawStar(x, y, r) {
-  g.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); }
-  g.closePath(); g.fill();
+function drawStar(c, x, y, r) {
+  c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); }
+  c.closePath(); c.fill();
 }
 function bombTick(n, t) {
   if (t < n.t - 0.04) return;
@@ -1568,7 +1570,7 @@ function loop() {
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `bold ${Math.max(6, Math.round(rr * 0.42 * Math.min(1, 6 / Math.max(1, n.word.length))))}px system-ui`;
       g.fillText(n.word, p.x, p.y);
-    } else if (n.star) { g.fillStyle = col; drawStar(p.x, p.y, rr * 0.6); }   // a lucky star
+    } else if (n.star) { g.fillStyle = col; drawStar(g, p.x, p.y, rr * 0.6); }   // a lucky star
     else { g.fillStyle = col; g.beginPath(); g.arc(p.x, p.y, rr * 0.3, 0, 7); g.fill(); }
     g.strokeStyle = '#fff'; g.lineWidth = 3 * p.s; g.beginPath(); g.arc(p.x, p.y, rr, 0, 7); g.stroke();
     g.globalAlpha = 1;
@@ -1694,6 +1696,7 @@ const MK_HELP = {
   spin: 'Press and hold for as long as the spinner should last ⟳',
   double: 'Press where the first circle goes, on the beat, then drag to where the second one goes and let go ◎◎',
   bomb: 'Click to put a bomb there 💣 Players must keep their mouse AWAY from it, so put it away from the circles',
+  star: 'Click where you want a lucky ⭐ star circle, right on the beat. Players get +1000 for touching it',
 };
 function showTool() {
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mkTool));
@@ -1720,6 +1723,7 @@ mkcv.addEventListener('mousedown', e => {
   const [x, y] = mkNorm(e);
   if (mkTool === 'circle') { MK.notes.push({ t: r3(t), x, y }); return; }
   if (mkTool === 'bomb') { MK.notes.push({ t: r3(t), x, y, bomb: true }); return; }
+  if (mkTool === 'star') { MK.notes.push({ t: r3(t), x, y, star: true }); return; }
   mkDrag = { kind: mkTool, t, x, y, path: [[x, y]] };
 });
 addEventListener('mouseup', () => {
@@ -1838,16 +1842,17 @@ function drawMaker() {
     }
     if (d < 0) {
       mg.globalAlpha = (1 + d / 0.5) * 0.6; if (n.pair) drawLink(n, n.pair);
-      mg.strokeStyle = '#3dd6ff'; mg.lineWidth = 3;
+      mg.strokeStyle = n.star ? '#ffd23d' : '#3dd6ff'; mg.lineWidth = 3;
       for (const q of spots) { const [x, y] = toScreen(q); mg.beginPath(); mg.arc(x, y, r, 0, 7); mg.stroke(); }
       continue;
     }
     const k = d / 0.7;
     mg.globalAlpha = 1 - k;
     for (const q of spots) {
-      const [x, y] = toScreen(q);
-      mg.fillStyle = '#3dd6ff'; mg.beginPath(); mg.arc(x, y, r * (1 + k * 0.3), 0, 7); mg.fill();
+      const [x, y] = toScreen(q), mc = n.star ? '#ffd23d' : '#3dd6ff';
+      mg.fillStyle = mc; mg.beginPath(); mg.arc(x, y, r * (1 + k * 0.3), 0, 7); mg.fill();
       mg.fillStyle = '#0d0b1a'; mg.beginPath(); mg.arc(x, y, r * 0.72 * (1 + k * 0.3), 0, 7); mg.fill();
+      if (n.star) { mg.fillStyle = mc; drawStar(mg, x, y, r * 0.6 * (1 + k * 0.3)); }
       mg.strokeStyle = '#fff'; mg.lineWidth = 3; mg.beginPath(); mg.arc(x, y, r * (1 + k * 0.3), 0, 7); mg.stroke();
     }
   }
@@ -1862,7 +1867,7 @@ function drawMaker() {
   mg.fillStyle = '#2b2550'; mg.fillRect(bx, by, bw, 8);
   mg.fillStyle = '#ff3d8b'; mg.fillRect(bx, by, bw * Math.max(0, Math.min(1, t / dur)), 8);
   for (const n of all) {   // blue = circle, green = trail, gold = spinner, white = double, purple = hold
-    mg.fillStyle = n.spin ? '#ffd23d' : n.slide ? '#7dff9a' : n.hold ? '#c07dff' : n.pair ? '#fff' : n.bomb ? '#ff4d4d' : '#3dd6ff';
+    mg.fillStyle = n.spin ? '#ffd23d' : n.slide ? '#7dff9a' : n.hold ? '#c07dff' : n.pair ? '#fff' : n.bomb ? '#ff4d4d' : n.star ? '#ffd23d' : '#3dd6ff';
     const w = n.spin || n.slide || n.hold ? Math.max(2, bw * (n.spin || n.slide || n.hold) / dur) : 2;
     mg.fillRect(bx + bw * n.t / dur - 1, by - 6, w, 6);
   }
@@ -1952,6 +1957,7 @@ $('lvFile').onchange = async () => {
       }
       else if (+n.hold > 0) c.hold = Math.min(5, Math.max(0.2, +n.hold));
       else if (n.bomb === true) c.bomb = true;
+      else if (n.star === true) c.star = true;
       else if (Array.isArray(n.pair) && isFinite(+n.pair[0]) && isFinite(+n.pair[1])) c.pair = [clamp1(+n.pair[0]), clamp1(+n.pair[1])];
       return c;
     }).filter(n => isFinite(n.t) && isFinite(n.x) && isFinite(n.y) && n.t >= 0).sort((a, b) => a.t - b.t).slice(0, 20000);
