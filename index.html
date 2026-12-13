@@ -1105,9 +1105,15 @@ function spawnNotes(t) {
     // A circle on every beat, or every other beat when the beats come too fast for your level.
     // Nothing random: only where the song's beat is. Every other beat = the ones with the stronger drum hits.
     if (stride === 1 || pastHits(next - 4 * p, p * stride) >= pastHits(next - 5 * p, p * stride)) {
-      const n = makeNote(next), span = 2 * p * stride;
+      const n = makeNote(next), span = 2 * p * stride, plain = n && !n.word && !n.pair && !n.slide && !n.spin;
+      // Every 8 bars: a short SPINNER (about 2 seconds) instead of the next few circles.
+      if (plain && G.beatCount > 24 && G.beatCount - (G.lastSpin || 0) >= 32) {
+        const beats = Math.max(2, Math.ceil(2.2 / p / 2) * 2);   // a whole number of beats, at least ~2 seconds
+        tallyKind(setupSpecial(n, { spin: beats * p - 0.4 }));
+        G.lastSpin = G.lastSpecial = G.beatCount; G.busyUntil = next + beats * p - 0.05;
+      }
       // Now and then a TRAIL or a HOLD (taking turns) that lasts until the next circle would have come.
-      if (n && !n.word && !n.pair && !n.slide && G.beatCount > 12 && G.beatCount - (G.lastSpecial || 0) >= 10 && span >= 0.7) {
+      else if (plain && G.beatCount > 12 && G.beatCount - (G.lastSpecial || 0) >= 10 && span >= 0.7) {
         G.holdNext = !G.holdNext; const dur = Math.min(1.4, span - 0.25);
         tallyKind(setupSpecial(n, G.holdNext ? { hold: dur } : { slide: dur }));
         G.lastSpecial = G.beatCount; G.busyUntil = next + span - 0.05;
