@@ -1075,14 +1075,20 @@ function hitStrength(time) {
   return v;
 }
 
+// Count trails, holds and spinners as they show up (for the results screen).
+function tallyKind(n) {
+  if (!n || !(n.spin || n.slide)) return n;
+  const k = n.spin ? 'spins' : n.hold ? 'holds' : 'trails', c = G.kinds || (G.kinds = {});
+  (c[k] = c[k] || [0, 0])[1]++;
+  return n;
+}
 function spawnNotes(t) {
   const L = LEVELS[diff];
   if (G.mode === 'file') {
     while (G.fileIdx < G.fileNotes.length && G.fileNotes[G.fileIdx] - L.approach <= t) {
       const i = G.fileIdx++, sp = G.specials && G.specials[i];
       if (sp && sp.skip) continue;   // a trail runs over this one
-      const n = setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp);
-      if (n && (n.spin || n.slide)) { const k = n.spin ? 'spins' : n.hold ? 'holds' : 'trails', c = G.kinds || (G.kinds = {}); (c[k] = c[k] || [0, 0])[1]++; }   // (for the results screen)
+      tallyKind(setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp));
     }
     return;
   }
@@ -1095,14 +1101,21 @@ function spawnNotes(t) {
   const stride = beatStride(p);
   while (next <= t + ap) {
     G.beatCount++;
+    if (next < (G.busyUntil || 0)) { G.nextBeat = next; next += p; continue; }   // a trail or hold is still going: no circle here
     // A circle on every beat, or every other beat when the beats come too fast for your level.
     // Nothing random: only where the song's beat is. Every other beat = the ones with the stronger drum hits.
     if (stride === 1 || pastHits(next - 4 * p, p * stride) >= pastHits(next - 5 * p, p * stride)) {
-      const n = makeNote(next);
+      const n = makeNote(next), span = 2 * p * stride;
+      // Now and then a TRAIL or a HOLD (taking turns) that lasts until the next circle would have come.
+      if (n && !n.word && !n.pair && !n.slide && G.beatCount > 12 && G.beatCount - (G.lastSpecial || 0) >= 10 && span >= 0.7) {
+        G.holdNext = !G.holdNext; const dur = Math.min(1.4, span - 0.25);
+        tallyKind(setupSpecial(n, G.holdNext ? { hold: dur } : { slide: dur }));
+        G.lastSpecial = G.beatCount; G.busyUntil = next + span - 0.05;
+      }
       // A DOUBLE circle every few bars, when the circles aren't too close together to sweep.
-      if (G.beatCount - (G.lastPair || 0) >= 14 && p * stride >= 0.45 && G.beatCount > 8) { addPartner(n); G.lastPair = G.beatCount; }
+      else if (G.beatCount - (G.lastPair || 0) >= 14 && p * stride >= 0.45 && G.beatCount > 8) { addPartner(n); G.lastPair = G.beatCount; }
     }
-    if (diff === 'hard' || diff === 'insane') {
+    if ((diff === 'hard' || diff === 'insane') && next + p / 2 >= (G.busyUntil || 0)) {
       // Copy the song: if it had a hit halfway between beats one or two bars ago, it gets a circle there too.
       if (p > 0.32 && (heardHit(next + p / 2 - 4 * p) || heardHit(next + p / 2 - 8 * p))) makeNote(next + p / 2);
     }
