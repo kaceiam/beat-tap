@@ -270,7 +270,7 @@
       2. <b>Move your mouse inside a circle</b> when it gets big. <b>No clicking!</b><br>
       3. Right on the beat = <b style="color:#ffd23d">PERFECT</b>. Keep hitting them for a big combo.<br>
       4. <b style="color:#ff3d8b">Pink circles</b> are words from the song.<br>
-      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away.<br>
+      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away. Every <b style="color:#ff7a3d">30 in a row = 🔥 FEVER</b>: double points for 10 seconds!<br>
       6. Pick <b>Easy</b> to start. <b>Insane</b> is every beat. Press <span class="key">Esc</span> to pause or stop.
     </p>
     <p class="hint">Play a song in your Spotify app, play a music file, or make your own level.</p>
@@ -949,7 +949,7 @@ function spinTick(n, t) {
     if (n.lastA !== null) {
       let d = a - n.lastA; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
       const before = Math.floor(n.turns); n.turns += Math.abs(d) / (2 * Math.PI);
-      if (Math.floor(n.turns) > before) { const pts = 100 * multOf(G.combo); G.score += pts; popText(n.x, n.y - 30, '+' + pts, '#ffd23d'); updateHud(); }
+      if (Math.floor(n.turns) > before) { const pts = 100 * bonus(); G.score += pts; popText(n.x, n.y - 30, '+' + pts, '#ffd23d'); updateHud(); }
     }
     n.lastA = a;
   }
@@ -964,9 +964,9 @@ function endSpecial(n, ok, yes, no, at) {
   const p = at || { x: n.x, y: n.y };
   n.done = true; n.sliding = false; n.hitAt = performance.now(); n.hx = p.x; n.hy = p.y; n.hs = 1; n.missed = !ok;
   if (ok) {
-    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); G.score += 300 * multOf(G.combo); G.flash = 1;
+    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp(); G.score += 300 * bonus(); G.flash = 1;
     if (!G.practice) { if (n.spin) playStats.spins++; else if (n.hold) playStats.holds++; else playStats.trails++; store.set('playStats', playStats); }   // (for unlocking themes)
-  } else G.combo = 0;
+  } else { G.combo = 0; feverOff(); }
   popText(p.x, p.y - 70, ok ? yes : no, ok ? '#7dff9a' : '#ff4d4d'); updateHud();
 }
 function drawSpecial(n, t, far) {
@@ -1079,9 +1079,9 @@ function judge(note, d) {
   const p = proj(note, now()); note.hx = p.x; note.hy = p.y; note.hs = p.s;
   note.done = true; note.hitAt = performance.now();
   const before = multOf(G.combo);
-  G.hits[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+  G.hits[kind]++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp();
   const m = multOf(G.combo);
-  G.score += { perfect: 300, good: 100, ok: 50 }[kind] * m;
+  G.score += { perfect: 300, good: 100, ok: 50 }[kind] * bonus();
   if (m > before) popText(W / 2, H * 0.2, '×' + m + ' SCORE!', '#ffd23d');
   popText(p.x, p.y - 70 * p.s, { perfect: 'PERFECT', good: 'GOOD', ok: 'OK' }[kind], { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind]);
   G.flash = 1; updateHud();
@@ -1098,18 +1098,28 @@ function miss(note) {
     G.bursts.push({ x: p.x, y: p.y, born: performance.now() });
     popText(W / 2, H * 0.2, 'COMBO BROKEN (' + G.combo + ')', '#ff4d4d');
   }
-  G.hits.miss++; G.combo = 0;
+  G.hits.miss++; G.combo = 0; feverOff();
   popText(p.x, p.y - 70 * p.s, 'MISS', '#ff4d4d'); updateHud();
 }
 // Score multiplier: x2 at a 10 streak, x4 at 25, x8 at 50.
 const STREAK = [10, 25, 50];
 function multOf(c) { return c >= 50 ? 8 : c >= 25 ? 4 : c >= 10 ? 2 : 1; }
+// FEVER: every 30 in a row = 10 seconds of double points and a glowing tunnel. A miss ends it.
+const FEVER_EVERY = 30, FEVER_LEN = 10;
+function feverOn() { return !!(G && G.fever && now() < G.fever); }
+function bonus() { return multOf(G.combo) * (feverOn() ? 2 : 1); }
+function comboUp() {
+  if (G.combo % FEVER_EVERY) return;
+  G.fever = now() + FEVER_LEN; G.fevers = (G.fevers || 0) + 1;
+  popText(W / 2, H * 0.28, '🔥 FEVER! Double points!', '#ff7a3d');
+}
+function feverOff() { if (feverOn()) popText(W / 2, H * 0.28, 'Fever over', '#ff7a3d'); G.fever = 0; }
 function popText(x, y, text, color) { G.pops.push({ x, y, text, color, born: performance.now() }); }
 function updateHud() {
   $('score').textContent = G.score.toLocaleString();
   $('combo').textContent = G.combo > 1 ? G.combo + ' combo' : '';
   const m = multOf(G.combo), next = STREAK.find(s => s > G.combo), prev = [0, ...STREAK].filter(s => s <= G.combo).pop();
-  $('mult').textContent = m > 1 ? '×' + m : '';
+  $('mult').textContent = (m > 1 ? '×' + m : '') + (feverOn() ? ' 🔥×2' : '');
   $('meter').firstChild.style.width = (next ? (G.combo - prev) / (next - prev) * 100 : 100) + '%';
   const h = G.hits, total = h.perfect + h.good + h.ok + h.miss;
   $('acc').textContent = total ? accuracy().toFixed(1) + '%' : '';
@@ -1304,8 +1314,10 @@ function loop() {
   const TH = theme();   // the colours of the theme you picked
   g.fillStyle = TH.bg; g.fillRect(0, 0, W, H);
   if (G.flash > 0.02) { g.fillStyle = `rgba(${TH.flash},${G.flash * 0.08})`; g.fillRect(0, 0, W, H); }
-  const cx = W / 2, cy = H * 0.45;
-  g.strokeStyle = TH.tunnel; g.lineWidth = 2;
+  const cx = W / 2, cy = H * 0.45, fever = feverOn();
+  if (G.fever && !fever) { G.fever = 0; updateHud(); }   // fever time ran out
+  if (fever) { g.fillStyle = 'rgba(255,110,40,0.07)'; g.fillRect(0, 0, W, H); }
+  g.strokeStyle = fever ? `hsl(${Math.round(t * 120) % 360},90%,55%)` : TH.tunnel; g.lineWidth = fever ? 3 : 2;   // fever: the tunnel glows in changing colours
   for (let i = 0; i < 16; i++) {
     const a = i / 16 * Math.PI * 2;
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * W, cy + Math.sin(a) * W); g.stroke();
