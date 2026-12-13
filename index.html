@@ -281,7 +281,7 @@
       2. <b>Move your mouse inside a circle</b> when it gets big. <b>No clicking!</b><br>
       3. Right on the beat = <b style="color:#ffd23d">PERFECT</b>. Keep hitting them for a big combo.<br>
       4. <b style="color:#ff3d8b">Pink circles</b> are words from the song.<br>
-      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away. Every <b style="color:#ff7a3d">30 in a row = 🔥 FEVER</b>: double points for 10 seconds!<br>
+      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away. Every <b style="color:#ff7a3d">30 in a row = 🔥 FEVER</b>: double points for 10 seconds! <b style="color:#ff4d4d">💣 Bombs</b>: keep your mouse AWAY from them!<br>
       6. Pick <b>Easy</b> to start. <b>Insane</b> is every beat. Press <span class="key">Esc</span> to pause or stop.
     </p>
     <p class="hint">Play a song in your Spotify app, play a music file, or make your own level.</p>
@@ -894,7 +894,7 @@ function showLyrics(t) {
 
 function makeNote(t) {
   // Don't put two circles on the same moment: reuse the one that's already there.
-  const dup = G.notes.find(n => !n.done && Math.abs(n.t - t) < 0.12);
+  const dup = G.notes.find(n => !n.done && !n.bomb && Math.abs(n.t - t) < 0.12);
   if (dup) return dup;
   const a = Math.random() * Math.PI * 2, d = 140 + Math.random() * 200;
   const { cx, cy, hx, hy } = midBox();
@@ -1109,7 +1109,8 @@ function spawnNotes(t) {
     while (G.fileIdx < G.fileNotes.length && G.fileNotes[G.fileIdx] - L.approach <= t) {
       const i = G.fileIdx++, sp = G.specials && G.specials[i];
       if (sp && sp.skip) continue;   // a trail runs over this one
-      tallyKind(setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp));
+      const n = tallyKind(setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp));
+      if (!G.level || String(G.id).startsWith('st:')) maybeBomb(n);   // (a level someone made keeps just what they put in)
     }
     return;
   }
@@ -1141,6 +1142,7 @@ function spawnNotes(t) {
       }
       // A DOUBLE circle every few bars, when the circles aren't too close together to sweep.
       else if (G.beatCount - (G.lastPair || 0) >= 14 && p * stride >= 0.45 && G.beatCount > 8) { addPartner(n); G.lastPair = G.beatCount; }
+      maybeBomb(n);
     }
     if ((diff === 'hard' || diff === 'insane') && next + p / 2 >= (G.busyUntil || 0)) {
       // Copy the song: if it had a hit halfway between beats one or two bars ago, it gets a circle there too.
@@ -1220,10 +1222,44 @@ function accuracy() {
 // No clicking: a circle counts when your mouse is on it as it reaches you on the beat.
 const mouse = { x: -999, y: -999 };
 cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+// BOMBS (dark with 💣): keep your mouse OUT of them. Touching one as it reaches you = BOOM, your combo breaks.
+// They only go where your mouse doesn't need to be: away from the circles before and after them.
+function maybeBomb(nx) {
+  const pv = G.prevPlain; G.prevPlain = nx;
+  G.sinceBomb = (G.sinceBomb || 0) + 1;
+  if (!pv || !nx || diff === 'easy' || G.sinceBomb < 10) return;
+  if (nx.slide || nx.spin || nx.pair || nx.bomb || pv.slide || pv.spin || pv.pair) return;
+  const gap = nx.t - pv.t; if (gap < 0.45) return;
+  const b = midBox(), r = rad(), C = { x: W / 2, y: H * 0.45 };
+  const segD = (p, a, c) => { const dx = c.x - a.x, dy = c.y - a.y, k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - a.x - dx * k, p.y - a.y - dy * k); };
+  const side = (p, a, c) => (c.x - a.x) * (p.y - a.y) - (c.y - a.y) * (p.x - a.x);
+  const inTri = p => { const s1 = side(p, pv, C), s2 = side(p, C, nx), s3 = side(p, nx, pv); return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0); };
+  let best = null, bestD = 0;
+  for (let k = 0; k < 24; k++) {   // spots around the edge of the middle box
+    const a = k / 24 * Math.PI * 2, p = { x: b.cx + Math.cos(a) * b.hx, y: b.cy + Math.sin(a) * b.hy };
+    if (inTri(p)) continue;   // your mouse travels inside this triangle (last circle, middle, next circle)
+    const d = Math.min(segD(p, pv, C), segD(p, C, nx), segD(p, nx, pv));
+    if (d > bestD) { bestD = d; best = p; }
+  }
+  if (!best || bestD < r * 2) return;
+  G.sinceBomb = 0; G.bombAll = (G.bombAll || 0) + 1;
+  G.notes.push({ t: (pv.t + nx.t) / 2, x: best.x, y: best.y, done: false, bomb: true, ap: Math.max(0.35, (nx.ap || LEVELS[diff].approach) - gap / 2) });
+}
+function bombTick(n, t) {
+  if (t < n.t - 0.04) return;
+  const p = proj(n, t);
+  if (Math.hypot(p.x - mouse.x, p.y - mouse.y) <= rad() * 0.85 * p.s) {   // (a bit smaller than it looks, to be fair)
+    n.done = true; n.missed = true; n.hitAt = performance.now(); n.hx = p.x; n.hy = p.y; n.hs = p.s;
+    if (G.combo >= STREAK[0]) popText(W / 2, H * 0.2, 'COMBO BROKEN (' + G.combo + ')', '#ff4d4d');
+    G.combo = 0; feverOff(); G.bursts.push({ x: p.x, y: p.y, born: performance.now() });
+    popText(p.x, p.y - 60, 'BOOM! 💥', '#ff4d4d'); updateHud(); loseLife();
+  } else if (t > n.t + 0.04) { n.done = true; n.hitAt = performance.now(); n.hx = p.x; n.hy = p.y; n.hs = 0; G.bombDodged = (G.bombDodged || 0) + 1; }
+}
 function touchNotes(t) {
   const r = rad();
   for (const n of G.notes) {
     if (n.done) continue;
+    if (n.bomb) { bombTick(n, t); continue; }
     if (n.spin) { spinTick(n, t); continue; }
     if (n.sliding) { slideTick(n, t); continue; }
     if (n.t - t > (n.pair ? 0.3 : 0.12) || t - n.t > WIN.ok) continue;   // right around the beat (a little early or late is fine; doubles give more time to sweep)
@@ -1366,6 +1402,7 @@ function finish() {
   if (K.spins) parts.push(`<span style="color:#ffd23d">⟳ Spinners ${K.spins[0]}/${K.spins[1]}</span>`);
   if (G.dAll) parts.push(`◎◎ Doubles ${G.dHit || 0}/${G.dAll}`);
   if (G.fevers) parts.push(`<span style="color:#ff7a3d">🔥 Fever ×${G.fevers}</span>`);
+  if (G.bombAll) parts.push(`<span style="color:#ff8a8a">💣 Bombs dodged ${G.bombDodged || 0}/${G.bombAll}</span>`);
   if (parts.length) $('resStats').innerHTML += '<br>' + parts.join(' · ');
   drawResLine();
   $('results').classList.add('show');
@@ -1450,7 +1487,7 @@ function loop() {
     spawnWords(t);
     touchNotes(t);
     showLyrics(t);
-    for (const n of G.notes) if (!n.done && !n.spin && !n.sliding && t - n.t > WIN.ok) miss(n);
+    for (const n of G.notes) if (!n.done && !n.spin && !n.sliding && !n.bomb && t - n.t > WIN.ok) miss(n);
   }
   G.notes = G.notes.filter(n => !n.done || real - n.hitAt < 400);
   G.pops = G.pops.filter(p => real - p.born < 700);
@@ -1494,6 +1531,13 @@ function loop() {
     }
     const p = proj(n, t), far = Math.max(0, Math.min(1, (n.t - t) / (n.ap || L.approach))), rr = r * p.s;
     if (n.spin) { drawSpecial(n, t, far); continue; }
+    if (n.bomb) {   // a bomb: dark, red edge, 💣 in the middle. Stay away!
+      g.globalAlpha = Math.min(1, (1 - far) * 4);
+      g.fillStyle = '#2a0808'; g.beginPath(); g.arc(p.x, p.y, rr * 0.85, 0, 7); g.fill();
+      g.strokeStyle = '#ff4d4d'; g.lineWidth = 4 * p.s; g.setLineDash([10 * p.s, 8 * p.s]); g.beginPath(); g.arc(p.x, p.y, rr * 0.85, 0, 7); g.stroke(); g.setLineDash([]);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${Math.round(rr * 0.7)}px system-ui`; g.fillText('💣', p.x, p.y + 2);
+      g.globalAlpha = 1; continue;
+    }
     if (n.slide) drawSpecial(n, t, far);
     if (n.sliding) continue;
     const col = n.word ? "#ff3d8b" : n.hold ? "#c07dff" : n.slide ? "#7dff9a" : TH.circle === 'rainbow' ? `hsl(${Math.round(n.t * 47) % 360},90%,62%)` : TH.circle;   // pink = a word from the song, purple = hold, green = a trail (Rainbow theme: every circle its own colour)
