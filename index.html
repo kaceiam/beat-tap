@@ -282,7 +282,7 @@
       2. <b>Move your mouse inside a circle</b> when it gets big. <b>No clicking!</b><br>
       3. Right on the beat = <b style="color:#ffd23d">PERFECT</b>. Keep hitting them for a big combo.<br>
       4. <b style="color:#ff3d8b">Pink circles</b> are words from the song.<br>
-      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away. Every <b style="color:#ff7a3d">30 in a row = 🔥 FEVER</b>: double points for 10 seconds! <b style="color:#ff4d4d">💣 Bombs</b>: keep your mouse AWAY from them!<br>
+      5. <b style="color:#7dff9a">Green circles</b> have a trail: follow the ball with your mouse. A <b style="color:#ffd23d">gold ring</b> in the middle: circle your mouse around it! Two circles <b>joined by a line</b>: sweep through both. <b style="color:#c07dff">Purple circles</b>: keep your mouse in them until the ring shrinks away. Every <b style="color:#ff7a3d">30 in a row = 🔥 FEVER</b>: double points for 10 seconds! <b style="color:#ff4d4d">💣 Bombs</b>: keep your mouse AWAY from them! A <b style="color:#ffd23d">⭐ star circle</b> is lucky: touch it for +1000!<br>
       6. Pick <b>Easy</b> to start. <b>Insane</b> is every beat. Press <span class="key">Esc</span> to pause or stop.
     </p>
     <p class="hint">Play a song in your Spotify app, play a music file, or make your own level.</p>
@@ -1112,7 +1112,7 @@ function spawnNotes(t) {
       const i = G.fileIdx++, sp = G.specials && G.specials[i];
       if (sp && sp.skip) continue;   // a trail runs over this one
       const n = tallyKind(setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp));
-      if (!G.level || String(G.id).startsWith('st:')) maybeBomb(n);   // (a level someone made keeps just what they put in)
+      if (!G.level || String(G.id).startsWith('st:')) { maybeBomb(n); maybeStar(n); }   // (a level someone made keeps just what they put in)
     }
     return;
   }
@@ -1144,7 +1144,7 @@ function spawnNotes(t) {
       }
       // A DOUBLE circle every few bars, when the circles aren't too close together to sweep.
       else if (G.beatCount - (G.lastPair || 0) >= 14 && p * stride >= 0.45 && G.beatCount > 8) { addPartner(n); G.lastPair = G.beatCount; }
-      maybeBomb(n);
+      maybeBomb(n); maybeStar(n);
     }
     if ((diff === 'hard' || diff === 'insane') && next + p / 2 >= (G.busyUntil || 0)) {
       // Copy the song: if it had a hit halfway between beats one or two bars ago, it gets a circle there too.
@@ -1166,6 +1166,11 @@ function judge(note, d) {
   G.score += Math.round({ perfect: 300, good: 100, ok: 50 }[kind] * bonus());
   if (m > before) popText(W / 2, H * 0.2, '×' + m + ' SCORE!', '#ffd23d');
   popText(p.x, p.y - 70 * p.s, { perfect: 'PERFECT', good: 'GOOD', ok: 'OK' }[kind], { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind]);
+  if (note.star) {   // a lucky star: +1000 and a gold shower
+    G.score += Math.round(1000 * bonus()); G.starHit = (G.starHit || 0) + 1;
+    popText(p.x, p.y - 110 * p.s, '⭐ +1000', '#ffd23d');
+    for (let i = 0; i < 30; i++) { const a = Math.random() * 6.28, v = 200 + Math.random() * 400; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col: i % 2 ? '#ffd23d' : '#fff', born: performance.now() }); }
+  }
   G.flash = 1; updateHud();
   // both circles of a double hit = one double done (for unlocking a theme)
   if (note.pair && note.pair.done && !note.pair.missed) {
@@ -1246,6 +1251,18 @@ function maybeBomb(nx) {
   if (!best || bestD < r * 2) return;
   G.sinceBomb = 0; G.bombAll = (G.bombAll || 0) + 1;
   G.notes.push({ t: (pv.t + nx.t) / 2, x: best.x, y: best.y, done: false, bomb: true, ap: Math.max(0.35, (nx.ap || LEVELS[diff].approach) - gap / 2) });
+}
+// STARS (gold with a ⭐ shape): a rare lucky circle. Touch it like a normal one for +1000 points.
+function maybeStar(n) {
+  G.sinceStar = (G.sinceStar || 0) + 1;
+  if (!n || n.star || n.bomb || n.slide || n.spin || n.pair || n.second || n.word || n.done) return;
+  if (G.sinceStar < 25 || Math.random() > 0.12) return;
+  n.star = true; G.sinceStar = 0; G.starAll = (G.starAll || 0) + 1;
+}
+function drawStar(x, y, r) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); }
+  g.closePath(); g.fill();
 }
 function bombTick(n, t) {
   if (t < n.t - 0.04) return;
@@ -1404,6 +1421,7 @@ function finish() {
   if (K.spins) parts.push(`<span style="color:#ffd23d">⟳ Spinners ${K.spins[0]}/${K.spins[1]}</span>`);
   if (G.dAll) parts.push(`◎◎ Doubles ${G.dHit || 0}/${G.dAll}`);
   if (G.fevers) parts.push(`<span style="color:#ff7a3d">🔥 Fever ×${G.fevers}</span>`);
+  if (G.starAll) parts.push(`<span style="color:#ffd23d">⭐ Stars ${G.starHit || 0}/${G.starAll}</span>`);
   if (G.bombAll) parts.push(`<span style="color:#ff8a8a">💣 Bombs dodged ${G.bombDodged || 0}/${G.bombAll}</span>`);
   if (parts.length) $('resStats').innerHTML += '<br>' + parts.join(' · ');
   drawResLine();
@@ -1542,7 +1560,7 @@ function loop() {
     }
     if (n.slide) drawSpecial(n, t, far);
     if (n.sliding) continue;
-    const col = n.word ? "#ff3d8b" : n.hold ? "#c07dff" : n.slide ? "#7dff9a" : TH.circle === 'rainbow' ? `hsl(${Math.round(n.t * 47) % 360},90%,62%)` : TH.circle;   // pink = a word from the song, purple = hold, green = a trail (Rainbow theme: every circle its own colour)
+    const col = n.star ? '#ffd23d' : n.word ? "#ff3d8b" : n.hold ? "#c07dff" : n.slide ? "#7dff9a" : TH.circle === 'rainbow' ? `hsl(${Math.round(n.t * 47) % 360},90%,62%)` : TH.circle;   // pink = a word from the song, purple = hold, green = a trail (Rainbow theme: every circle its own colour)
     g.globalAlpha = Math.min(1, (1 - far) * 5);
     g.fillStyle = col; g.beginPath(); g.arc(p.x, p.y, rr, 0, 7); g.fill();
     g.fillStyle = TH.bg; g.beginPath(); g.arc(p.x, p.y, rr * 0.72, 0, 7); g.fill();
@@ -1550,7 +1568,8 @@ function loop() {
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.font = `bold ${Math.max(6, Math.round(rr * 0.42 * Math.min(1, 6 / Math.max(1, n.word.length))))}px system-ui`;
       g.fillText(n.word, p.x, p.y);
-    } else { g.fillStyle = col; g.beginPath(); g.arc(p.x, p.y, rr * 0.3, 0, 7); g.fill(); }
+    } else if (n.star) { g.fillStyle = col; drawStar(p.x, p.y, rr * 0.6); }   // a lucky star
+    else { g.fillStyle = col; g.beginPath(); g.arc(p.x, p.y, rr * 0.3, 0, 7); g.fill(); }
     g.strokeStyle = '#fff'; g.lineWidth = 3 * p.s; g.beginPath(); g.arc(p.x, p.y, rr, 0, 7); g.stroke();
     g.globalAlpha = 1;
   }
