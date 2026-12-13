@@ -907,7 +907,7 @@ function addPartner(n, at) {   // at = a spot someone picked in the level maker 
   }
   x = Math.min(b.cx + b.hx, Math.max(b.cx - b.hx, x)); y = Math.min(b.cy + b.hy, Math.max(b.cy - b.hy, y));
   const m = { t: n.t, x, y, done: false, ap: n.ap, pair: n, second: true };
-  n.pair = m; G.notes.push(m); G.lastPos = { x, y };
+  n.pair = m; G.notes.push(m); G.lastPos = { x, y }; G.dAll = (G.dAll || 0) + 1;
   return n;
 }
 function setupSpecial(n, sp) {
@@ -969,6 +969,8 @@ function slideTick(n, t) {
 function endSpecial(n, ok, yes, no, at) {
   const p = at || { x: n.x, y: n.y };
   n.done = true; n.sliding = false; n.hitAt = performance.now(); n.hx = p.x; n.hy = p.y; n.hs = 1; n.missed = !ok;
+  const kindOf = n.spin ? 'spins' : n.hold ? 'holds' : 'trails', c = G.kinds || (G.kinds = {});   // for the results screen
+  c[kindOf] = c[kindOf] || [0, 0]; if (ok) c[kindOf][0]++;
   if (ok) {
     const mb = multOf(G.combo);
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp(); G.score += 300 * bonus(); G.flash = 1;
@@ -1053,7 +1055,8 @@ function spawnNotes(t) {
     while (G.fileIdx < G.fileNotes.length && G.fileNotes[G.fileIdx] - L.approach <= t) {
       const i = G.fileIdx++, sp = G.specials && G.specials[i];
       if (sp && sp.skip) continue;   // a trail runs over this one
-      setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp);
+      const n = setupSpecial(G.level ? placeNote(G.level.notes[i]) : makeNote(G.fileNotes[i]), sp);
+      if (n && (n.spin || n.slide)) { const k = n.spin ? 'spins' : n.hold ? 'holds' : 'trails', c = G.kinds || (G.kinds = {}); (c[k] = c[k] || [0, 0])[1]++; }   // (for the results screen)
     }
     return;
   }
@@ -1094,7 +1097,10 @@ function judge(note, d) {
   popText(p.x, p.y - 70 * p.s, { perfect: 'PERFECT', good: 'GOOD', ok: 'OK' }[kind], { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind]);
   G.flash = 1; updateHud();
   // both circles of a double hit = one double done (for unlocking a theme)
-  if (note.pair && note.pair.done && !note.pair.missed && !G.practice) { playStats.doubles++; store.set('playStats', playStats); }
+  if (note.pair && note.pair.done && !note.pair.missed) {
+    G.dHit = (G.dHit || 0) + 1;
+    if (!G.practice) { playStats.doubles++; store.set('playStats', playStats); }
+  }
   // little sparkles fly off the circle you hit
   const col = { perfect: '#ffd23d', good: '#3dffa0', ok: '#3dd6ff' }[kind];
   for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, v = 120 + Math.random() * 220; G.sparks.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, col, born: performance.now() }); }
@@ -1254,6 +1260,14 @@ function finish() {
   $('resGrade').textContent = grade;
   $('resStats').innerHTML = `Score: <b>${G.score.toLocaleString()}</b><br>Accuracy: <b>${a.toFixed(1)}%</b> · Best combo: <b>${G.maxCombo}x</b><br>` +
     `<span style="color:#ffd23d">Perfect ${G.hits.perfect}</span> · <span style="color:#3dffa0">Good ${G.hits.good}</span> · <span style="color:#3dd6ff">OK ${G.hits.ok}</span> · <span style="color:#ff4d4d">Miss ${G.hits.miss}</span>`;
+  // how you did on each special kind of circle (only the kinds this song had)
+  const K = G.kinds || {}, parts = [];
+  if (K.trails) parts.push(`<span style="color:#7dff9a">〰 Trails ${K.trails[0]}/${K.trails[1]}</span>`);
+  if (K.holds) parts.push(`<span style="color:#c07dff">⏺ Holds ${K.holds[0]}/${K.holds[1]}</span>`);
+  if (K.spins) parts.push(`<span style="color:#ffd23d">⟳ Spinners ${K.spins[0]}/${K.spins[1]}</span>`);
+  if (G.dAll) parts.push(`◎◎ Doubles ${G.dHit || 0}/${G.dAll}`);
+  if (G.fevers) parts.push(`<span style="color:#ff7a3d">🔥 Fever ×${G.fevers}</span>`);
+  if (parts.length) $('resStats').innerHTML += '<br>' + parts.join(' · ');
   $('results').classList.add('show');
 }
 $('againBtn').onclick = () => { if (G.mode === 'file') newGame('file', G.id); else startListening(G.id); };
