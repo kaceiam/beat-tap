@@ -705,9 +705,11 @@ $('practiceBtn').onclick = () => { practice = !practice; store.set('practice', p
 function newGame(mode, id) {
   $('results').classList.remove('show');
   const name = mode === 'file' ? G_fileName : id ? (info[id]?.t || 'Spotify song') : 'Spotify';
+  const prevG = G;
   G = { mode, id, name, notes: [], pops: [], bursts: [], trail: [], sparks: [], score: 0, combo: 0, maxCombo: 0, hits: { perfect: 0, good: 0, ok: 0, miss: 0 },
         lastPos: { x: W / 2, y: H / 2 }, over: false, flash: 0, beatCount: 0, nextBeat: 0,
         heardAt: 0, quietSince: 0, fileIdx: 0, practice: mode === 'file' && practice, startedAt: actx ? actx.currentTime - 0.5 : 0 };
+  G.daily = pendingDaily || (prevG && prevG.id === id && prevG.daily) || null; pendingDaily = null;   // a daily challenge (also when you play it again)
   G.openBefore = THEMES.filter(themeOpen).map(th => th.id);   // themes open at the start (to say which ones this song unlocks)
   $('songName').textContent = name + (G.practice ? '  ·  🐢 practice 0.75×' : '');
   updateHud();
@@ -1214,7 +1216,7 @@ function finish() {
   if (G.over) return; G.over = true; stopMusic();
   const a = accuracy();
   const grade = G.hits.miss === 0 && a >= 95 ? 'S' : a >= 90 ? 'A' : a >= 80 ? 'B' : a >= 70 ? 'C' : 'D';
-  const unlocked = countPlay(grade);
+  const unlocked = [countDaily(), countPlay(grade)].filter(Boolean).join(' ');
   let newBest = false;
   if (G.id && !G.practice) { const k = G.id + diff; if (G.score > (best[k] || 0)) { best[k] = G.score; store.set('best', best); newBest = true; } }
   $('resTitle').textContent = G.practice ? 'Practice done! 🐢 (scores don’t count)' : newBest ? 'New best score! 🎉' : G.id && best[G.id + diff] ? 'Song done! Your best: ' + best[G.id + diff].toLocaleString() : 'Song done!';
@@ -1867,8 +1869,35 @@ async function playStarter(st) {
   G_fileName = st.name;
   newGame('file', 'st:' + st.key);
 }
+// ---------- daily challenge: one starter song and level a day, the same for everyone ----------
+const dayKey = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA');   // like 2026-12-13
+function todaysChallenge() {
+  let h = 7; for (const c of dayKey()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return { day: dayKey(), st: STARTERS[h % STARTERS.length], diff: ['easy', 'normal', 'normal', 'hard', 'hard', 'insane'][(h >>> 8) % 6] };
+}
+let pendingDaily = null;
+function playDaily() {
+  const ch = todaysChallenge();
+  diff = ch.diff; store.set('diff', diff); showDiff(); drawSongs(); drawStarters();
+  pendingDaily = ch.day; playStarter(ch.st);
+}
+// After a daily challenge: best score today, and how many days in a row you've played it.
+function countDaily() {
+  if (!G.daily || G.practice || diff !== todaysChallenge().diff) return '';   // (only on the challenge's level)
+  const d = store.get('daily', {}), today = G.daily;
+  if (d.day !== today) { d.streak = d.day === dayKey(Date.now() - 864e5) ? (d.streak || 0) + 1 : 1; d.day = today; d.best = 0; }
+  const newBest = G.score > (d.best || 0); if (newBest) d.best = G.score;
+  store.set('daily', d); drawStarters();
+  return '📅 Daily challenge ' + (newBest ? 'best today! ' : '· best today: ' + d.best.toLocaleString() + ' · ') + (d.streak > 1 ? d.streak + ' days in a row 🔥' : 'Come back tomorrow for a new one!');
+}
 function drawStarters() {
   const box = $('starters'); box.innerHTML = '';
+  const ch = todaysChallenge(), d = store.get('daily', {}), done = d.day === ch.day;
+  const dl = document.createElement('div'); dl.className = 'song'; dl.style.outline = '2px solid #ffd23d';
+  dl.innerHTML = `<div class="noimg" style="display:flex;align-items:center;justify-content:center;font-size:26px">📅</div>` +
+    `<div style="min-width:0"><div class="t">Today's challenge: ${ch.st.emoji} ${ch.st.name}</div><div class="b">on ${{ easy: 'Easy', normal: 'Medium', hard: 'Hard', insane: 'Insane' }[ch.diff]} · ${done ? 'Best today: ' + (d.best || 0).toLocaleString() : 'Not played today'}${d.streak > 1 && (done || d.day === dayKey(Date.now() - 864e5)) ? ' · ' + d.streak + ' days in a row 🔥' : ''}</div></div>`;
+  dl.onclick = playDaily;
+  box.append(dl);
   for (const st of STARTERS) {
     const el = document.createElement('div'); el.className = 'song';
     const sc = best['st:' + st.key + diff];
