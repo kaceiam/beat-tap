@@ -970,7 +970,9 @@ function endSpecial(n, ok, yes, no, at) {
   const p = at || { x: n.x, y: n.y };
   n.done = true; n.sliding = false; n.hitAt = performance.now(); n.hx = p.x; n.hy = p.y; n.hs = 1; n.missed = !ok;
   if (ok) {
+    const mb = multOf(G.combo);
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); comboUp(); G.score += 300 * bonus(); G.flash = 1;
+    if (multOf(G.combo) > mb) popText(W / 2, H * 0.2, '×' + multOf(G.combo) + ' SCORE!', '#ffd23d');   // (a trail or spinner can reach the next ×)
     if (!G.practice) { if (n.spin) playStats.spins++; else if (n.hold) playStats.holds++; else playStats.trails++; store.set('playStats', playStats); }   // (for unlocking themes)
   } else { G.combo = 0; feverOff(); }
   popText(p.x, p.y - 70, ok ? yes : no, ok ? '#7dff9a' : '#ff4d4d'); updateHud();
